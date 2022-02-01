@@ -1,0 +1,554 @@
+---
+Original title: "New_selection_count_may2021"
+title: Fig2_Relative_Call_Count
+author: "Gurueswar Nagarajan"
+date: "5/26/2021"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+ fig.width = 6,
+ fig.asp = 0.8,
+ out.width = "80%"
+)
+```
+
+#Changing Subject name
+```{r}
+
+```
+
+
+
+
+#call the following libraries 
+```{r, include=FALSE}
+
+#to extract names and dates from file names
+library(stringr)
+library(lubridate)
+library(tidyverse)
+
+#to perform analysis
+library(tidyr)
+library(purrr)
+library(ggpubr)
+library(plotly)
+
+#to perform Statistical Analysis
+
+library(mgcv)
+library(itsadug)
+library(mgcViz)
+library(fitdistrplus)
+library(performance)
+#library(papaja)
+library(scales)
+library(broom)
+library(broom.mixed)
+library(here)
+library(tidyverse)
+library(nlme)
+library(lme4)
+library(lmerTest)
+library(merTools)
+library(performance)
+library(vegan)
+
+
+#creating table
+library(gtable)
+library(gt)
+library(gtsummary)
+library(flextable)
+
+#setting path
+library(here)
+
+#combining plots together
+library(cowplot)
+library(patchwork)
+library(Cairo)
+
+#setting theme
+library(ggsci)
+
+
+```
+
+ggplot theme set
+```{r}
+library(papaja)
+theme_set(theme_apa(base_size = 14, base_family = "Times New Roman") + 
+            theme(plot.title = element_text(size = 20, color= "black", face = "bold", 
+                                            hjust = 0.5),
+                  axis.title.x = element_text(size = 18,colour = "black", face = "bold"), 
+                  axis.title.y = element_text(size = 18,colour = "black", face = "bold"),
+                  axis.text.y = element_text(size = 14, colour = "black", face = "bold"),
+                  axis.text.x = element_text(size = 14, colour = "black", face = "bold"),
+                  legend.position = "none", 
+                  plot.margin = ggplot2::margin(b = 0.5, l = 0.5, r = 0.4,
+                                                t = 0.7, unit = "cm"),
+                  axis.line = element_line(size = 0.8),
+                  panel.background = element_rect(fill = "white"),
+                  legend.key.size = unit(0.1, "cm"),
+                  legend.background=element_blank()))
+#theme_apa(base_size = 14, base_family = "Times New Roman") +
+theme_gn <- theme_set(
+                        theme(plot.title = element_text(color= "black", hjust = 0.5),
+                  axis.title.x = element_text(size = 10,colour = "black"), 
+                  axis.title.y = element_text(size = 10,colour = "black",angle = 90),
+                  axis.text.y = element_text(size = 12, colour = "black"),
+                  axis.text.x = element_text(size = 12, colour = "black"),
+                  legend.position = "right",
+                  #legend.title = element_text(colour="black", size=12, face="bold"),
+                  legend.text = element_text(colour="black", size=10)))
+#change the size in plot.title and axis.title to size in other files. this is changed for combining plots
+
+
+```
+
+
+#Import Data from Raven Selection file
+
+```{r}
+#Loadng original data from rds file
+raven.sel.data<-readRDS(file = "cj_gn_updated_raven_selection_file_june2021.rds")
+
+#If loading from .csv file then you have to use the path 
+#raven.sel.data <- read.csv(file= "C:\\cj_gn_updated_raven_selection_file_june2021.csv" )
+
+
+path<-"C:\\Users\\gurue\\Documents\\NIH-OneDrive\\Marmoset Manuscript Figures\\Figures"
+
+```
+
+
+
+#Data filtering and and assigning blocks and groups
+```{r}
+rvn.count<- raven.sel.data%>% 
+                      dplyr::mutate(time=`Begin Time (s)`)%>%
+                      dplyr::filter(time<=300, pnd <=46)%>%                           #timebins less than 300s
+                      dplyr::filter(!(subject == "tb03" & pnd %in% c(13,19))) %>%     # Removing post surgery day and poor data 
+                      dplyr::filter(!(subject == "tb04" & pnd == 16 )) %>%            # Removing post surgery day 
+                      dplyr::filter(!(subject == "ta27" & pnd %in% 23)) %>%           # Removing post surgery day
+                      dplyr::filter(!(subject == "ta26" & pnd %in% c(16,17))) %>%     # Removing post surgery day
+                      dplyr::filter(!(subject == "ta17" & pnd %in% c(15,28))) %>%     # Removing post surgery day
+                      dplyr::filter(!(subject == "ta31" & pnd %in% c(14,15))) %>%     # Removing post surgery day
+                      dplyr::filter(!(subject == "ta20" & pnd %in% 33)) %>%           # Removing poor data 
+          
+          #Assigning days into blocks/bins         
+                      dplyr::mutate(prepost = case_when(            
+                                                        pnd <16 ~ "prebin1",
+                                                        pnd >=16 & pnd <21 ~ "postbin1",
+                                                        pnd >=21 & pnd <=25 ~ "postbin2",
+                                                        pnd >=26 & pnd <=30 ~ "postbin3",
+                                                        pnd >=31 & pnd <=35 ~ "postbin4",
+                                                        pnd >=36 & pnd <=40 ~ "postbin5",
+                                                        pnd >=41 & pnd <=46 ~ "postbin6", 
+                                                        TRUE ~ as.character(pnd)),
+          #Assigning days to weeks
+                                     wks= case_when(        
+                                                        pnd <=14 ~ 2,
+                                                        pnd >14 & pnd <=21 ~ 3,
+                                                        pnd >21 & pnd <=28 ~ 4,
+                                                        pnd >28 & pnd <=35 ~ 5,
+                                                        pnd >35 & pnd <=42 ~ 6,
+                                                        pnd >42 & pnd <=48 ~ 7, 
+                                                        TRUE ~ as.numeric(pnd)),
+          #rename typos and miss characterized call type
+                                   call= case_when(call == "oak" ~ "ock",
+                                                   call == "single_chatter" ~ "chatter",
+                                                  call == "q" ~ "twitter",
+                                                  call == "downward_sweep" ~ "ambiguous",
+                                                  call == "downward_seep" ~ "ambiguous",
+                                                  call == "tisk" ~ "tsik",
+                                                  call == "complex_twiiter" ~ "complex",
+                                                  call == "complex_trill" ~ "complex",
+                                                  call == "peep" ~ "ambiguous",
+                                                  call == "phee5" ~ "phee",
+                                                  call == "phee3" ~ "phee",
+                                                  call == "phee4" ~ "phee",
+                                                  call == "rapic_tsik" ~ "rapid_tsik", 
+                                                  call == "trillphee" ~ "complex",
+                                                  TRUE ~ as.character(call)), 
+          #Simplifying miscellaneous call types to others                  
+                            call.other = case_when(call== "phee" ~ "phee",
+                                                 #call== "complex" & (str_detect(syllable, 'phee'))~ "phee",
+                                                 call== "twitter" ~ "twitter",
+                                                 #call== "complex" & (str_detect(syllable, 'twitter'))~"twitter",
+                                                 call== "trill" ~ "trill",
+                                                 #call== "complex" & (str_detect(syllable, 'trill'))~ "trill",
+                                                 call== "egg" ~ "other",
+                                                 call== "ock" ~ "other",
+                                                 call == "tsik" ~ "other",
+                                                 call == "chatter" ~ "other",
+                                                 call== "ambiguous" ~ "other",
+                                                 call == "rapid_tsik" ~ "other",
+                                                 call == "seep" ~ "other",
+                                                 call == "" ~ "other",
+                                                 call == "trillphee" ~ "complex",
+                                                 TRUE ~ as.character(call)),
+          
+           #Classifying call types as social and non-social
+                             social= case_when(call==   "phee"     ~ "y.social",
+                                               call==   "twitter"  ~ "y.social",
+                                               call==   "trill"    ~ "y.social",
+                                               TRUE      ~ "n.social"),
+           
+           #As per Yogita's suggestion changing pre-surgery time for control and treatment as control time
+           controltreat= case_when(treatment =="control" & pnd <16 ~ "control",
+                                   treatment == "cingulotomy" & pnd <16 ~ "control",
+                                                TRUE ~ as.character(treatment)))
+
+#table(rvn.count%>%select(subject,pnd,prepost)%>% unique()%>%group_by(subject))
+#prepost.list <-c("prebin1","postbin1","postbin2","postbin3","postbin4","postbin5","postbin6")
+
+```
+
+
+# Call count for different type of statistics
+
+```{r}
+#by weeks
+rvn.all.count<-rvn.count%>%
+              dplyr::select (subject, call.other, syllable, treatment, wks, prepost, pnd)%>%
+              dplyr::filter(!(wks==7))%>%
+              
+              #1st grouping by sessions (pnd)     
+                          group_by(subject, call.other, wks,pnd) %>%
+                          dplyr::summarize(callcount=n())%>%
+                          #dplyr::mutate(callcount= n())%>%
+                          ungroup()%>%
+              
+              #Some subjects did not produce certain call types and below code introduces NA to absent call type
+                          pivot_wider(names_from = subject, values_from = callcount)%>% 
+                          #this widens the data and introduce NA 
+                          pivot_longer(cols=4:13, names_to="subject",values_to = "callcount",
+                                       values_drop_na = FALSE)%>%
+               
+              #2nd grouping by weeks (get the mean of subject's sessions (pnd) within a week)
+                          group_by(call.other, subject, wks)%>% 
+                          summarize(meancount=mean(callcount, na.rm = TRUE))%>%
+                           as.data.frame()%>%
+                           ungroup()%>% 
+  
+              #Convert nan to na and assigning subjects to their respective groups
+                          dplyr::mutate(meancount =ifelse(is.nan(meancount), NA, meancount))%>%
+                          dplyr::mutate(treatment=fct_collapse(subject, 
+                                               cingulotomy=c("ta17", "ta26", "ta31", "tb04", "tc20"),
+                                               control=c("ta27", "tb03", "tc19","tc14", "tc15")),
+                                  conpre= case_when(treatment =="control" & wks == 2 ~ "control",
+                                                    treatment == "cingulotomy" & wks ==2 ~ "control",
+                                                    TRUE ~ as.character(treatment)))%>%
+  
+              #change object type
+                         dplyr::mutate(meancount=as.numeric(meancount))%>%
+                         within(treatment<- relevel(treatment, ref = "control"))%>%
+                         #within(conpre<- relevel(conpre, ref = "control"))%>%
+                         dplyr::select(subject,call.other, treatment, wks, meancount)
+                         #dplyr::full_join(dplyr::distinct(rvn.count[,c(84,86,89,91)], .keep_all = TRUE), by =c("subject", "wks"), copy=TRUE)
+
+#Convert subject as factor for analysis
+rvn.all.count <- rvn.all.count%>% dplyr::mutate(subject= as.factor(subject))
+
+
+#Plotting - Boxplot
+
+col_trt<-c("chartreuse4", "#EE3B3B")            #colors for the graph
+pd <- position_dodge(width = 0.15)
+
+
+                                                #Change the levels         
+rvn.all.count$treatment<-factor(rvn.all.count$treatment, level = c("control", "cingulotomy"))
+rvn.all.count$call.other <- factor(rvn.all.count$call.other, levels = c("phee", "trill", "twitter", "complex", "cry", "other"))
+ 
+
+callcount.bin.wks<- rvn.all.count %>% 
+                    dplyr::filter(!(call.other== "trillphee"))%>%
+                    ggplot(aes(x=wks, y=meancount, group=treatment,
+                               colour = treatment, shape = treatment))+
+                            geom_point(aes(fill=subject))+
+                            stat_summary(fun = mean, geom = "point", size = 2.5, position = pd) +
+                            stat_summary(fun.data = mean_cl_boot, geom = "errorbar",
+                                         width = 0.2, position = pd) +
+                            stat_summary(fun = mean, geom = "line", linewidth = 2, size=1,position = pd)+
+  #scale_fill_manual(values=col_trt)+
+                            scale_colour_manual(values=col_trt)+
+                            labs(x=" Postnatal Weeks", y= " Count of calls", 
+                                 title = "Number of calls", subtitle = "")+
+                            theme(plot.title = element_text(hjust = 0.5))+
+                            guides(fill=guide_legend(title="Treatment"))+
+                            facet_wrap(~call.other, ncol=6)+
+                            theme_gn
+callcount.bin.wks
+
+
+
+#statistics
+fit.count1<-bam(meancount~ treatment, data=rvn.all.count,method = "REML")
+fit.count2<-bam(meancount~ treatment+ s(wks, by=treatment, bs ="tp", k=3), data=rvn.all.count, method = "REML")
+fit.count3<-bam(meancount~ treatment+ s(wks, by=treatment, bs ="tp", k=3)+ s(subject, by=treatment, bs= 're', k=3), data=rvn.all.count,method = "REML")
+fit.count4<-bam(meancount~ treatment + s(wks, by=treatment, bs ="tp", k=3)+s(subject, bs= 're')+s(subject, wks, bs='re'), data=rvn.all.count,method = "REML")
+
+
+compare_performance(fit.count1, fit.count2, fit.count3, fit.count4)
+anova(fit.count1, fit.count2, fit.count3, fit.count4)
+
+#checking gam.check
+gam.check(fit.count4)
+
+#plot
+plot_smooth(fit.count3, view= "wks", plot_all = "treatment", rm.ranef = FALSE, main = "Call difference during postnatal weeks \n control-Cingulotomy")
+b<- plot_diff(fit.count3, view= "wks", comp = list(treatment = c("control", "cingulotomy")), main = "Call difference during postnatal weeks \n control-Cingulotomy")
+
+
+
+
+
+lmer.cc1 = lmer(meancount ~ treatment+ wks + (1|subject), data = rvn.all.count, 
+                REML = FALSE,control=lmerControl(optimizer="bobyqa"))
+lmer.cc2 = lmer(meancount ~ treatment* wks + (1|subject), data = rvn.all.count, 
+                REML = FALSE,control=lmerControl(optimizer="bobyqa"))
+lmer.cc3 = lmer(callcount ~ treatment+ pnd + (pnd|subject), data = rvn.count, 
+                REML = FALSE,control=lmerControl(optimizer="bobyqa"))
+lmer.cc4 = lmer(callcount ~ treatment* pnd + (pnd|subject), data = rvn.count, 
+                REML = FALSE,control=lmerControl(optimizer="bobyqa"))
+
+
+
+#load the libraries to test distrubution of dataset.
+library(fitdistrplus)
+library(logspline)
+
+dist.call.count<-descdist(rvn.count.prepost$callcount, discrete = FALSE, boot = 100)
+```
+
+
+#Manuscirpt: Table instead of Figure 
+Individual Call count doesn't make sense as it would be confounding to . We are making it as a table (could potentially considered for manuscript) Taken from above
+```{r}
+
+##########call count - ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#specifying variables into order
+rvn.all.count$treatment<-factor(rvn.all.count$treatment, 
+                                level = c("control", "cingulotomy"))
+rvn.all.count$call.other<-factor(rvn.all.count$call.other, 
+                                 levels = c("phee", "trill", "twitter", "cry", "complex", "other"))
+rvn.all.count$wks<-factor(rvn.all.count$wks)
+
+
+#converting table format
+rvn.sum.count<- rvn.all.count %>% pivot_wider(names_from = "call.other", values_from = "meancount")
+ 
+
+#table formation 
+theme_gtsummary_journal(journal = "lancet")
+call.tbl<- rvn.sum.count%>% dplyr::select(-subject)%>%
+                            dplyr::relocate(treatment, wks,
+                                            phee, trill, twitter, cry, complex, other)%>%
+                              #relocate the order of calls in the table
+                    tbl_strata(strata= treatment,  .tbl_fun= ~.x %>%
+                         tbl_summary(by=wks, 
+                         statistic= all_continuous() ~ "{mean} ± {sd}",
+                         missing= "no")%>%
+                    #Changing the variable name
+                    modify_header(label ~ "**Call Types Weeks**",
+                                  stat_by = "**{level}**") # throws error
+                                  #update= all_continuous() ~ "**{level}**<br>N = {N}")
+                    #Adding Header title 
+                    #modify_spanning_header(c("control", "cingulotomy") ~ "**Treatment**")
+                    )
+call.tbl       
+
+
+# saving table as flextable
+ft <- call.tbl %>% as_flex_table()
+ft <- font(ft, fontname = "Times New Roman", part = c("all"))
+ft <- fontsize(ft, size = 8)
+ft <- fontsize(ft, size = 10, part = c("header"))
+ft <- fontsize(ft, size = 8, part = c("footer"))
+#ft <- line_spacing(ft, space = 1) %>% autofit() %>% fit_to_width(max_width = 7)
+ft <- line_spacing(ft, space = 1) 
+ft<- set_table_properties(ft, layout = "autofit")
+path_doc<- here(path, "table1.docx")
+save_as_docx(ft, path = path_doc)
+
+
+```
+
+
+#Manuscript: Relative Change in call count
+```{r}
+rel.change.wk<- rvn.count%>%dplyr::select (subject, treatment, wks, prepost, pnd, call.other, syllable)%>%
+               
+             #1st group by sessions (pnd)
+                      dplyr::filter(!(wks==7))%>%  #, call== "phee",
+                      group_by(subject, wks, pnd) %>%
+                      dplyr::summarize(count=n())%>% 
+                      ungroup()%>%
+             
+             #2nd Group by weeks
+                      group_by(subject, wks) %>%
+                      dplyr::summarize(meancount=mean(count))%>% 
+             
+                      #use lag fun to create a column with previous count.
+                      dplyr::mutate(prv.count= dplyr::lag(meancount, order_by= wks))%>% 
+                      dplyr::mutate(change= meancount-prv.count)%>%
+                      ungroup()%>%
+             
+            #3rd Group by subjects and normalization (from preprocedure baseline week value)
+                      group_by(subject)%>%
+                      dplyr::mutate(norm.wk=(meancount-prv.count)/first(meancount),
+                                    norm.first.mean = (meancount-first(meancount))/first(meancount))%>%
+                      ungroup()%>%
+                
+            #Assign subjects to their respective group
+                      dplyr::mutate(treatment=fct_collapse(subject, 
+                                                           cingulotomy=c("ta17", "ta26", "ta31", "tb04", "tc20"),
+                                                           control=c("ta27", "tb03", "tc19","tc14", "tc15")))%>%
+                      ungroup()%>% as.data.frame()%>%
+            
+             #re-level and convert subjects as factor.         
+                      within(treatment<- relevel(treatment, ref = "control"))%>%
+                      dplyr::mutate(subject= factor(subject))
+
+
+
+#Plotting - ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+rel.change.wk$treatment<-factor(rel.change.wk$treatment, level = c("control", "cingulotomy"))
+
+
+#Define color and line types for graphs
+ #col_trt<-c("chartreuse4", "#EE3B3B")
+ col_trt<-c("#00A087FF", "#DC0000FF")
+ line_type<-c("solid", "dashed")
+ pd <- position_dodge(width = 0.15)
+ 
+plot.rel.change<- ggplot(data = rel.change.wk, aes(x=wks, y=norm.first.mean, 
+                         group=treatment,
+                         colour = treatment, 
+                         shape = treatment,))+ #geom_point(aes(color=treatment))+
+                    stat_summary(fun = mean, geom = "point", size = 1, position = pd) +
+                    stat_summary(fun.data = mean_cl_boot, geom = "errorbar",
+                                 size = 0.25,  width = 0.2, position = pd) + #for ggsave size reduced to 1/2
+                    stat_summary(fun = mean, geom = "line", size= 0.5,       #for ggsave size reduced to 1/2
+                                 aes(linetype= treatment), position = pd)+
+                    scale_linetype_manual(values=c("solid", "dashed"))+
+                    scale_colour_manual(values=col_trt)+
+                    labs(x=" Postnatal Weeks", y= " Normalized Value", 
+                         title = "Relative Call Count ", subtitle = "")+ 
+                    #ylim(-1,3)+
+                    theme(plot.title = element_text(hjust = 0.5))+
+                    geom_hline(yintercept = 0.0, linetype= "dashed", color = "black", size=0.5)+
+                    annotate("rect", xmin = 2.1, xmax = 2.5, ymin = -Inf, 
+                             ymax = Inf, alpha = 0.5, fill= "gray") +
+                    theme_classic()+
+                    theme(legend.position= "top",legend.margin=margin(0,0,0,0),
+                          legend.box.margin=margin(-10,-10,-10,-10),
+                          plot.title = element_blank(),
+                          legend.text=element_text(size=rel(0.75)),
+                          legend.title = element_blank(),strip.text.x = element_blank())
+                    #guides(fill=guide_legend(nrow=2, byrow=TRUE))
+plot.rel.change
+#ggplotly(plot.rel.change)
+
+
+
+#statistics: using lmer~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+rel.change.wk.lm<-rel.change.wk%>%dplyr::mutate(subject= as.character(subject), wks = as.numeric(wks))
+lmer.rel.cc1 = lmer(norm.first.mean ~ treatment+ wks + (1|subject), data = rel.change.wk.lm, 
+                REML = FALSE,control=lmerControl(optimizer="bobyqa"))
+lmer.rel.cc2 = lmer(norm.first.mean ~ treatment* wks + (1|subject), data = rel.change.wk.lm, 
+                REML = FALSE,control=lmerControl(optimizer="bobyqa"))
+lmer.rel.cc3 = lmer(norm.first.mean ~ treatment* wks + (wks|subject), data = rel.change.wk.lm, 
+                REML = FALSE,control=lmerControl(optimizer="bobyqa"))
+lmer.rel.cc4 = lmer(norm.first.mean ~ treatment+ wks + (wks|subject), data = rel.change.wk.lm, 
+                REML = FALSE,control=lmerControl(optimizer="bobyqa"))
+lmer.rel.cc5 = lmer(norm.first.mean ~ treatment* wks + (wks|subject), data = rel.change.wk.lm, 
+                REML = FALSE,control=lmerControl(optimizer="bobyqa"))
+# Model comparison
+model_performance(lmer.rel.cc1,lmer.rel.cc2,lmer.rel.cc3, lmer.rel.cc4,lmer.rel.cc5)
+AIC(lmer.rel.cc1,lmer.rel.cc2,lmer.rel.cc3, lmer.rel.cc4,lmer.rel.cc5)
+summary(lmer.rel.cc2)
+
+
+#Statistics using gam ~~~~~~~~when using gam use subjecs as factors~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+gam.rel.cc1<- mgcv::gam(norm.first.mean~ treatment, data=rel.change.wk,method = "REML")
+gam.rel.cc2<-mgcv::gam(norm.first.mean~ treatment+ s(wks, by=treatment, bs ="cr", k=4), data=rel.change.wk, method = "REML")
+gam.rel.cc3<-mgcv::gam(norm.first.mean~ treatment+ s(wks, by=treatment, bs ="cr", k=4)+ s(subject, by=treatment, bs= 're', k=3), data=rel.change.wk,method = "REML")
+gam.rel.cc4<-mgcv::gam(norm.first.mean~ treatment + s(wks, by=treatment, bs ="cr", k=4)+s(subject, bs= 're')+s(subject, wks, bs='re'), data=rel.change.wk,method = "REML")
+gam.rel.cc5<-mgcv::gam(norm.first.mean~ treatment + s(subject, wks, bs='re'), data=rel.change.wk,method = "REML")
+gam.rel.cc6<-mgcv::gam(norm.first.mean~treatment+ s(wks, bs ="cr", k=4)+s(subject, by=wks, bs= "re")+s(subject,wks, by=treatment, bs= "re"), data =rel.change.wk, method="REML")
+
+
+
+model_performance(gam.rel.cc1, gam.rel.cc2, gam.rel.cc3, gam.rel.cc4)
+anova(gam.rel.cc1, gam.rel.cc2, gam.rel.cc3, gam.rel.cc4, gam.rel.cc5)
+AIC(gam.rel.cc1, gam.rel.cc2, gam.rel.cc3, gam.rel.cc4, gam.rel.cc5, gam.rel.cc6)
+
+
+#checking gam.check
+gam.check(gam.rel.cc2)
+summary(gam.rel.cc2)
+
+gamtabs(gam.rel.cc5, type="HTML")
+
+#plot
+plot_smooth(gam.rel.cc4, view= "wks", plot_all = "treatment", rm.ranef = FALSE, main = "Relative difference during postnatal weeks \n control-Cingulotomy")+ theme_gn
+
+b<- plot_diff(gam.rel.cc5, view= "wks", comp = list(treatment = c("control", "cingulotomy")), rm.ranef=FALSE,  main = "Call difference during postnatal weeks \n control-Cingulotomy")
+c<-plot_difference(gam.rel.cc4, wks, difference = list(treatment = c("control", "cingulotomy")))
+
+
+```
+
+lmer model2 was used to find difference between controls and lesions
+summary(lmer.rel.cc2)
+Linear mixed model fit by maximum likelihood . t-tests use Satterthwaite's method ['lmerModLmerTest']
+Formula: norm.first.mean ~ treatment * wks + (1 | subject)
+   Data: rel.change.wk.lm
+Control: lmerControl(optimizer = "bobyqa")
+
+     AIC      BIC   logLik deviance df.resid 
+   -10.2      0.4     11.1    -22.2       37 
+
+Scaled residuals: 
+     Min       1Q   Median       3Q      Max 
+-1.52899 -0.65616 -0.07396  0.67478  2.00772 
+
+Random effects:
+ Groups   Name        Variance Std.Dev.
+ subject  (Intercept) 0.01155  0.1075  
+ Residual             0.02761  0.1662  
+Number of obs: 43, groups:  subject, 10
+
+Fixed effects:
+                          Estimate Std. Error        df t value Pr(>|t|)    
+(Intercept)               0.370236   0.113731 42.282125   3.255  0.00223 ** 
+treatmentcingulotomy     -0.059623   0.163990 42.390090  -0.364  0.71798    
+wks                      -0.141674   0.025311 35.447964  -5.597 2.52e-06 ***
+treatmentcingulotomy:wks -0.008781   0.037789 36.729596  -0.232  0.81754    
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+Correlation of Fixed Effects:
+            (Intr) trtmnt wks   
+trtmntcnglt -0.694              
+wks         -0.852  0.591       
+trtmntcngl:  0.571 -0.852 -0.670
+There were 30 warnings (use warnings() to see them)
+anova(lmer.rel.cc2)
+Type III Analysis of Variance Table with Satterthwaite's method
+               Sum Sq Mean Sq NumDF DenDF F value    Pr(>F)    
+treatment     0.00365 0.00365     1 42.39  0.1322    0.7180    
+wks           1.65028 1.65028     1 36.73 59.7607 3.239e-09 ***
+treatment:wks 0.00149 0.00149     1 36.73  0.0540    0.8175  
+
+
+
+                                
